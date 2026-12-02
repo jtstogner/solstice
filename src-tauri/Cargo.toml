@@ -1,6 +1,6 @@
 [package]
 name = "solstice"
-version = "1.0.0"
+version = "0.1.0"
 description = "Solstice — Sunrise, Sunset & Solar-Lunar Cycle Observatory"
 edition = "2021"
 
