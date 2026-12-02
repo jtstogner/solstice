@@ -7,7 +7,12 @@ import countriesAtlas from 'world-atlas/countries-110m.json';
 import type { PlayMode } from '../App';
 import { getDailyGroundTracks, normalizeLon } from '../lib/astronomy';
 import { ResolvedTheme } from '../lib/theme';
-import { formatLatLon, formatMinutesAsClock, getMinutesFromMidnight } from '../lib/time';
+import {
+  formatClockTime,
+  formatLatLon,
+  formatMinutesAsClock,
+  getMinutesFromMidnight,
+} from '../lib/time';
 import { CelestialInstant, DayForecast, GeoPoint, LocationInfo } from '../types/solar';
 import { MoonPhaseIcon } from './MoonPhaseIcon';
 
@@ -533,7 +538,7 @@ export const WorldCycleMap: React.FC<WorldCycleMapProps> = ({
               min={0}
               max={1439}
               step={1}
-              value={minutesOfDay}
+              value={Math.floor(minutesOfDay)}
               onChange={(e) => onScrubMinutes(Number(e.target.value))}
               aria-label="Scrub time of day"
             />
@@ -548,15 +553,24 @@ export const WorldCycleMap: React.FC<WorldCycleMapProps> = ({
         </div>
 
         <div className="scrubber-time-readout tabular-nums">
-          <div className="scrubber-clock">{formatMinutesAsClock(minutesOfDay)}</div>
+          <div className="scrubber-clock">
+            {isLive && playMode === 'off'
+              ? formatClockTime(instant.timestamp, location, true)
+              : formatMinutesAsClock(minutesOfDay)}
+          </div>
           <div className="scrubber-mode">
-            {playMode === 'hours'
-              ? 'Cycling 24h continuously'
-              : playMode === 'days'
-                ? 'Cycling days infinitely'
-                : isLive
-                  ? 'Live local time'
-                  : 'Scrubbed preview'}
+            {playMode === 'hours' ? (
+              'Cycling 24h continuously'
+            ) : playMode === 'days' ? (
+              'Cycling days infinitely'
+            ) : isLive ? (
+              <span className="scrubber-mode-live">
+                <span className="live-dot" aria-hidden="true" />
+                <span>Live · tracking real time</span>
+              </span>
+            ) : (
+              'Paused · live on idle'
+            )}
           </div>
         </div>
       </div>

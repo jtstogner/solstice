@@ -878,7 +878,7 @@ body {
 }
 
 .scrubber-time-readout {
-  min-width: 112px;
+  min-width: 144px;
   text-align: right;
 }
 
@@ -891,6 +891,34 @@ body {
 .scrubber-mode {
   font-size: 0.69rem;
   color: var(--text-secondary);
+}
+
+.scrubber-mode-live {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 5px;
+}
+
+.live-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #10b981;
+  box-shadow: 0 0 8px rgba(16, 185, 129, 0.8);
+  animation: livePulse 2s ease-in-out infinite;
+}
+
+@keyframes livePulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.45;
+    transform: scale(0.82);
+  }
 }
 
 /* 7-Day Forecast Strip */

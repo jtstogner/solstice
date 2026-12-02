@@ -129,23 +129,33 @@ export function localTimeToUtcDate(
 }
 
 export function getMinutesFromMidnight(date: Date, location: LocationInfo): number {
+  return Math.floor(getFractionalMinutesFromMidnight(date, location));
+}
+
+export function getFractionalMinutesFromMidnight(date: Date, location: LocationInfo): number {
   if (location.timeZone) {
     try {
       const parts = new Intl.DateTimeFormat('en-GB', {
         timeZone: location.timeZone,
         hour: '2-digit',
         minute: '2-digit',
+        second: '2-digit',
         hourCycle: 'h23',
       }).formatToParts(date);
       const hour = Number(parts.find((p) => p.type === 'hour')?.value ?? 0);
       const minute = Number(parts.find((p) => p.type === 'minute')?.value ?? 0);
-      return hour * 60 + minute;
+      const second = Number(parts.find((p) => p.type === 'second')?.value ?? 0);
+      return hour * 60 + minute + second / 60;
     } catch {
       // Fallback
     }
   }
   const shifted = new Date(date.getTime() + location.utcOffsetMinutes * 60_000);
-  return shifted.getUTCHours() * 60 + shifted.getUTCMinutes();
+  return (
+    shifted.getUTCHours() * 60 +
+    shifted.getUTCMinutes() +
+    shifted.getUTCSeconds() / 60
+  );
 }
 
 export function formatClockTime(

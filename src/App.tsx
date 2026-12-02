@@ -13,7 +13,7 @@ import {
   addDaysToCalendarDate,
   diffCalendarDays,
   getCalendarDateInZone,
-  getMinutesFromMidnight,
+  getFractionalMinutesFromMidnight,
   localTimeToUtcDate,
 } from './lib/time';
 import {
@@ -27,6 +27,7 @@ import {
 import { CalendarDate, LocationInfo } from './types/solar';
 
 const FORECAST_DAYS_COUNT = 8; // Rolling 8-day strip (anchor + next 7 days)
+export const IDLE_TO_LIVE_MS = 15_000; // Auto-resume live cycle after 15s of inactivity
 
 export type PlayMode = 'off' | 'hours' | 'days';
 
@@ -44,7 +45,7 @@ export const App: React.FC = () => {
   const [selectedDayOffset, setSelectedDayOffset] = useState<number>(0);
   const [windowStartOffset, setWindowStartOffset] = useState<number>(0);
   const [minutesOfDay, setMinutesOfDay] = useState<number>(() =>
-    getMinutesFromMidnight(new Date(), getDefaultLocation())
+    getFractionalMinutesFromMidnight(new Date(), getDefaultLocation())
   );
   const [isLive, setIsLive] = useState<boolean>(true);
   const [playMode, setPlayMode] = useState<PlayMode>('off');
@@ -54,6 +55,7 @@ export const App: React.FC = () => {
   );
   const [systemTheme, setSystemTheme] = useState(() => getSystemTheme());
   const dayFractionRef = useRef<number>(0);
+  const lastActivityRef = useRef<number>(Date.now());
 
   const resolvedTheme = resolveTheme(themePreference, systemTheme);
 
@@ -81,15 +83,47 @@ export const App: React.FC = () => {
     }
   }, [resolvedTheme, themePreference]);
 
-  // Keep live clock updated every 30s
+  // Track user interaction timestamps passively without triggering re-renders
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const markActivity = () => {
+      lastActivityRef.current = Date.now();
+    };
+    const events: (keyof WindowEventMap)[] = [
+      'pointerdown',
+      'pointermove',
+      'keydown',
+      'wheel',
+      'touchstart',
+      'focus',
+    ];
+    for (const evt of events) {
+      window.addEventListener(evt, markActivity, { passive: true });
+    }
+    return () => {
+      for (const evt of events) {
+        window.removeEventListener(evt, markActivity);
+      }
+    };
+  }, []);
+
+  // Track real time every second when live, and auto-resume live cycle when idle (not fast-forwarding)
   useEffect(() => {
     const timer = window.setInterval(() => {
       const nextNow = new Date();
       setNow(nextNow);
-      if (isLive && playMode === 'off' && selectedDayOffset === 0) {
-        setMinutesOfDay(getMinutesFromMidnight(nextNow, location));
+
+      if (playMode !== 'off') return;
+
+      if (isLive && selectedDayOffset === 0) {
+        setMinutesOfDay(getFractionalMinutesFromMidnight(nextNow, location));
+      } else if (Date.now() - lastActivityRef.current >= IDLE_TO_LIVE_MS) {
+        setSelectedDayOffset(0);
+        setWindowStartOffset(0);
+        setIsLive(true);
+        setMinutesOfDay(getFractionalMinutesFromMidnight(nextNow, location));
       }
-    }, 30_000);
+    }, 1_000);
     return () => window.clearInterval(timer);
   }, [isLive, playMode, selectedDayOffset, location]);
 
@@ -192,7 +226,7 @@ export const App: React.FC = () => {
     (nextLoc: LocationInfo) => {
       setLocation(nextLoc);
       if (isLive && selectedDayOffset === 0 && playMode === 'off') {
-        setMinutesOfDay(getMinutesFromMidnight(new Date(), nextLoc));
+        setMinutesOfDay(getFractionalMinutesFromMidnight(new Date(), nextLoc));
       }
     },
     [isLive, selectedDayOffset, playMode]
@@ -216,6 +250,7 @@ export const App: React.FC = () => {
   );
 
   const handleStepDay = useCallback((delta: number) => {
+    lastActivityRef.current = Date.now();
     setIsLive(false);
     setSelectedDayOffset((prevOffset) => {
       const nextOffset = prevOffset + delta;
@@ -226,6 +261,7 @@ export const App: React.FC = () => {
 
   const handleSelectDate = useCallback(
     (targetDate: CalendarDate) => {
+      lastActivityRef.current = Date.now();
       const nextOffset = diffCalendarDays(todayCalendarDate, targetDate);
       setSelectedDayOffset(nextOffset);
       setWindowStartOffset((prevStart) => {
@@ -240,28 +276,32 @@ export const App: React.FC = () => {
   );
 
   const handleShiftWindow = useCallback((deltaDays: number) => {
+    lastActivityRef.current = Date.now();
     setIsLive(false);
     setWindowStartOffset((prev) => prev + deltaDays);
     setSelectedDayOffset((prev) => prev + deltaDays);
   }, []);
 
   const handleJumpToday = useCallback(() => {
+    lastActivityRef.current = Date.now();
     const freshNow = new Date();
     setNow(freshNow);
     setSelectedDayOffset(0);
     setWindowStartOffset(0);
     setPlayMode('off');
     setIsLive(true);
-    setMinutesOfDay(getMinutesFromMidnight(freshNow, location));
+    setMinutesOfDay(getFractionalMinutesFromMidnight(freshNow, location));
   }, [location]);
 
   const handleScrubMinutes = useCallback((minutes: number) => {
+    lastActivityRef.current = Date.now();
     setIsLive(false);
     setPlayMode('off');
     setMinutesOfDay(minutes);
   }, []);
 
   const handleTogglePlayHours = useCallback(() => {
+    lastActivityRef.current = Date.now();
     setPlayMode((prev) => {
       const next = prev === 'hours' ? 'off' : 'hours';
       if (next !== 'off') setIsLive(false);
@@ -270,6 +310,7 @@ export const App: React.FC = () => {
   }, []);
 
   const handleTogglePlayDays = useCallback(() => {
+    lastActivityRef.current = Date.now();
     setPlayMode((prev) => {
       const next = prev === 'days' ? 'off' : 'days';
       if (next !== 'off') setIsLive(false);

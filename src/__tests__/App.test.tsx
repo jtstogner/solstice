@@ -15,6 +15,7 @@ describe('App render smoke test', () => {
     expect(html).toContain('type="date"');
     expect(html).toContain('Play 24h');
     expect(html).toContain('Cycle Days');
+    expect(html).toContain('Live · tracking real time');
 
     // Theme switcher defaults to System active
     expect(html).toContain('aria-label="Color theme"');

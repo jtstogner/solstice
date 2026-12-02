@@ -12,6 +12,7 @@ import {
 import {
   diffCalendarDays,
   getCalendarDateInZone,
+  getFractionalMinutesFromMidnight,
   isSameCalendarDate,
   parseIsoDateString,
   toIsoDateString,
@@ -154,5 +155,23 @@ describe('astronomy engine', () => {
     const leapWindow = getForecastWindow({ year: 2024, month: 2, day: 27 }, 5, chicago);
     expect(leapWindow[2].calendarDate).toEqual({ year: 2024, month: 2, day: 29 });
     expect(leapWindow[3].calendarDate).toEqual({ year: 2024, month: 3, day: 1 });
+  });
+
+  it('computes fractional minutes from midnight including seconds for live tracking', () => {
+    const chicago = presetToLocation(CITY_PRESETS[0], new Date('2026-12-01T12:00:00Z'));
+    // 2026-12-01T18:30:30Z -> 12:30:30 PM CST (UTC-6) = 750.5 minutes
+    const sample = new Date('2026-12-01T18:30:30Z');
+    expect(getFractionalMinutesFromMidnight(sample, chicago)).toBeCloseTo(750.5, 4);
+
+    // Fixed UTC+2 offset pin: 2026-12-01T18:30:15Z -> 20:30:15 = 1230.25 minutes
+    const fixedPin = {
+      name: 'Pin',
+      lat: 0,
+      lon: 30,
+      utcOffsetMinutes: 120,
+    };
+    expect(
+      getFractionalMinutesFromMidnight(new Date('2026-12-01T18:30:15Z'), fixedPin)
+    ).toBeCloseTo(1230.25, 4);
   });
 });
