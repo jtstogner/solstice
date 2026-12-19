@@ -4,6 +4,7 @@ import {
   diffCalendarDays,
   formatCalendarLabel,
   formatClockTime,
+  formatDateRange,
   formatDeltaSeconds,
   formatDuration,
   getMinutesFromMidnight,
@@ -31,12 +32,7 @@ export const ForecastStrip: React.FC<ForecastStripProps> = ({
 }) => {
   const first = forecasts[0]?.calendarDate;
   const last = forecasts[forecasts.length - 1]?.calendarDate;
-  const rangeLabel =
-    first && last
-      ? `${formatCalendarLabel(first).monthDay}, ${first.year} – ${
-          formatCalendarLabel(last).monthDay
-        }, ${last.year}`
-      : '';
+  const rangeLabel = first && last ? formatDateRange(first, last) : '';
 
   return (
     <section
@@ -96,9 +92,7 @@ export const ForecastStrip: React.FC<ForecastStripProps> = ({
                   ? 'Yesterday'
                   : cal.weekdayShort;
           const dateLabel =
-            day.calendarDate.year !== todayDate.year
-              ? `${cal.monthDay} '${String(day.calendarDate.year).slice(-2)}`
-              : cal.monthDay;
+            day.calendarDate.year !== todayDate.year ? cal.monthDayYear : cal.monthDay;
 
           const startPct =
             day.polarStatus === 'polar-day'

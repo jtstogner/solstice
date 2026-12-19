@@ -9,6 +9,7 @@ import { getDailyGroundTracks, normalizeLon } from '../lib/astronomy';
 import { ResolvedTheme } from '../lib/theme';
 import {
   formatClockTime,
+  formatHourTick,
   formatLatLon,
   formatMinutesAsClock,
   getMinutesFromMidnight,
@@ -103,6 +104,8 @@ const worldGeo = (() => {
 
 const spherePath = pathGen({ type: 'Sphere' }) ?? '';
 const graticulePath = pathGen(graticuleGen()) ?? '';
+
+const SCRUBBER_HOUR_TICKS = [0, 6, 12, 18, 0].map((h) => formatHourTick(h));
 
 function buildParallelPath(lat: number): string {
   const coords: [number, number][] = [];
@@ -544,11 +547,9 @@ export const WorldCycleMap: React.FC<WorldCycleMapProps> = ({
             />
           </div>
           <div className="scrubber-ticks tabular-nums">
-            <span>12 AM</span>
-            <span>6 AM</span>
-            <span>12 PM</span>
-            <span>6 PM</span>
-            <span>12 AM</span>
+            {SCRUBBER_HOUR_TICKS.map((label, idx) => (
+              <span key={`${idx}-${label}`}>{label}</span>
+            ))}
           </div>
         </div>
 

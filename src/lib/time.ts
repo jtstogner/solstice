@@ -1,23 +1,6 @@
 import { getUtcOffsetMinutes } from '../data/cities';
 import { CalendarDate, LocationInfo } from '../types/solar';
 
-const MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-const MONTH_LONG = [
-  'January',
-  'February',
-  'March',
-  'April',
-  'May',
-  'June',
-  'July',
-  'August',
-  'September',
-  'October',
-  'November',
-  'December',
-];
-const WEEKDAY_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-const WEEKDAY_LONG = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const COMPASS_16 = [
   'N',
   'NNE',
@@ -37,6 +20,30 @@ const COMPASS_16 = [
   'NNW',
 ];
 
+const formatterCache = new Map<string, Intl.DateTimeFormat>();
+
+function getFormatter(
+  locale: string | undefined,
+  options: Intl.DateTimeFormatOptions
+): Intl.DateTimeFormat {
+  const sortedEntries = Object.entries(options)
+    .filter(([, v]) => v !== undefined)
+    .sort(([a], [b]) => a.localeCompare(b));
+  const key = `${locale ?? 'system'}|${JSON.stringify(sortedEntries)}`;
+  let fmt = formatterCache.get(key);
+  if (!fmt) {
+    fmt = new Intl.DateTimeFormat(locale, options);
+    formatterCache.set(key, fmt);
+  }
+  return fmt;
+}
+
+function calendarDateToUtcNoon(cd: CalendarDate): Date {
+  const utc = new Date(Date.UTC(cd.year, cd.month - 1, cd.day, 12, 0, 0, 0));
+  utc.setUTCFullYear(cd.year);
+  return utc;
+}
+
 function getEffectiveOffsetMinutes(date: Date, location: LocationInfo): number {
   if (location.timeZone) {
     return getUtcOffsetMinutes(location.timeZone, date);
@@ -47,7 +54,7 @@ function getEffectiveOffsetMinutes(date: Date, location: LocationInfo): number {
 export function getCalendarDateInZone(date: Date, location: LocationInfo): CalendarDate {
   if (location.timeZone) {
     try {
-      const parts = new Intl.DateTimeFormat('en-CA', {
+      const parts = getFormatter('en-CA', {
         timeZone: location.timeZone,
         year: 'numeric',
         month: '2-digit',
@@ -121,7 +128,8 @@ export function localTimeToUtcDate(
   minutesFromMidnight: number,
   location: LocationInfo
 ): Date {
-  const baseUtcMs = Date.UTC(cd.year, cd.month - 1, cd.day, 0, 0, 0, 0) + minutesFromMidnight * 60_000;
+  const baseUtcMs =
+    Date.UTC(cd.year, cd.month - 1, cd.day, 0, 0, 0, 0) + minutesFromMidnight * 60_000;
   // First estimate using current/known offset, then refine once for DST boundary accuracy
   const firstGuess = new Date(baseUtcMs - location.utcOffsetMinutes * 60_000);
   const refinedOffset = getEffectiveOffsetMinutes(firstGuess, location);
@@ -135,7 +143,7 @@ export function getMinutesFromMidnight(date: Date, location: LocationInfo): numb
 export function getFractionalMinutesFromMidnight(date: Date, location: LocationInfo): number {
   if (location.timeZone) {
     try {
-      const parts = new Intl.DateTimeFormat('en-GB', {
+      const parts = getFormatter('en-GB', {
         timeZone: location.timeZone,
         hour: '2-digit',
         minute: '2-digit',
@@ -161,45 +169,62 @@ export function getFractionalMinutesFromMidnight(date: Date, location: LocationI
 export function formatClockTime(
   date: Date | null,
   location: LocationInfo,
-  includeSeconds = false
+  includeSeconds = false,
+  locale?: string
 ): string {
   if (!date || Number.isNaN(date.getTime())) return '--:--';
 
   if (location.timeZone) {
     try {
-      return new Intl.DateTimeFormat('en-US', {
+      return getFormatter(locale, {
         timeZone: location.timeZone,
         hour: 'numeric',
         minute: '2-digit',
         second: includeSeconds ? '2-digit' : undefined,
-        hour12: true,
       }).format(date);
     } catch {
-      // Fallback
+      // Fallback to offset formatting
     }
   }
 
   const shifted = new Date(date.getTime() + location.utcOffsetMinutes * 60_000);
-  const hours24 = shifted.getUTCHours();
-  const minutes = shifted.getUTCMinutes();
-  const seconds = shifted.getUTCSeconds();
-  const period = hours24 >= 12 ? 'PM' : 'AM';
-  const hours12 = hours24 % 12 || 12;
-  const mm = String(minutes).padStart(2, '0');
-  if (includeSeconds) {
-    const ss = String(seconds).padStart(2, '0');
-    return `${hours12}:${mm}:${ss} ${period}`;
-  }
-  return `${hours12}:${mm} ${period}`;
+  return getFormatter(locale, {
+    timeZone: 'UTC',
+    hour: 'numeric',
+    minute: '2-digit',
+    second: includeSeconds ? '2-digit' : undefined,
+  }).format(shifted);
 }
 
-export function formatMinutesAsClock(minutesFromMidnight: number): string {
+export function formatMinutesAsClock(minutesFromMidnight: number, locale?: string): string {
   const clamped = ((Math.round(minutesFromMidnight) % 1440) + 1440) % 1440;
   const hours24 = Math.floor(clamped / 60);
   const mins = clamped % 60;
-  const period = hours24 >= 12 ? 'PM' : 'AM';
-  const hours12 = hours24 % 12 || 12;
-  return `${hours12}:${String(mins).padStart(2, '0')} ${period}`;
+  const refDate = new Date(Date.UTC(2026, 0, 1, hours24, mins, 0));
+  return getFormatter(locale, {
+    timeZone: 'UTC',
+    hour: 'numeric',
+    minute: '2-digit',
+  }).format(refDate);
+}
+
+export function formatHourTick(hour24: number, locale?: string): string {
+  const h = ((Math.round(hour24) % 24) + 24) % 24;
+  const refDate = new Date(Date.UTC(2026, 0, 1, h, 0, 0));
+  const uses12Hour = Boolean(getFormatter(locale, { hour: 'numeric' }).resolvedOptions().hour12);
+
+  if (uses12Hour) {
+    return getFormatter(locale, {
+      timeZone: 'UTC',
+      hour: 'numeric',
+    }).format(refDate);
+  }
+
+  return getFormatter(locale, {
+    timeZone: 'UTC',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(refDate);
 }
 
 export function formatDuration(minutes: number): string {
@@ -221,22 +246,56 @@ export function formatDeltaSeconds(deltaSeconds: number | null): string {
   return `${sign}${mins}m ${String(secs).padStart(2, '0')}s`;
 }
 
-export function formatCalendarLabel(cd: CalendarDate): {
+export function formatCalendarLabel(
+  cd: CalendarDate,
+  locale?: string
+): {
   weekdayShort: string;
   weekdayLong: string;
   monthDay: string;
+  monthDayYear: string;
+  stepperDate: string;
   fullDate: string;
 } {
-  const utc = new Date(Date.UTC(cd.year, cd.month - 1, cd.day));
-  const dow = utc.getUTCDay();
-  const mShort = MONTH_SHORT[cd.month - 1];
-  const mLong = MONTH_LONG[cd.month - 1];
+  const utc = calendarDateToUtcNoon(cd);
   return {
-    weekdayShort: WEEKDAY_SHORT[dow],
-    weekdayLong: WEEKDAY_LONG[dow],
-    monthDay: `${mShort} ${cd.day}`,
-    fullDate: `${WEEKDAY_LONG[dow]}, ${mLong} ${cd.day}, ${cd.year}`,
+    weekdayShort: getFormatter(locale, { timeZone: 'UTC', weekday: 'short' }).format(utc),
+    weekdayLong: getFormatter(locale, { timeZone: 'UTC', weekday: 'long' }).format(utc),
+    monthDay: getFormatter(locale, { timeZone: 'UTC', month: 'short', day: 'numeric' }).format(utc),
+    monthDayYear: getFormatter(locale, {
+      timeZone: 'UTC',
+      year: '2-digit',
+      month: 'short',
+      day: 'numeric',
+    }).format(utc),
+    stepperDate: getFormatter(locale, {
+      timeZone: 'UTC',
+      weekday: 'short',
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric',
+    }).format(utc),
+    fullDate: getFormatter(locale, { timeZone: 'UTC', dateStyle: 'full' }).format(utc),
   };
+}
+
+export function formatDateRange(
+  start: CalendarDate,
+  end: CalendarDate,
+  locale?: string
+): string {
+  const startUtc = calendarDateToUtcNoon(start);
+  const endUtc = calendarDateToUtcNoon(end);
+  const fmt = getFormatter(locale, {
+    timeZone: 'UTC',
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+  });
+  if (typeof fmt.formatRange === 'function') {
+    return fmt.formatRange(startUtc, endUtc);
+  }
+  return `${fmt.format(startUtc)} – ${fmt.format(endUtc)}`;
 }
 
 export function sunCalcAzimuthToBearingDeg(azimuthRad: number): number {

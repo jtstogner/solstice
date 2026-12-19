@@ -1,12 +1,13 @@
 {
   "name": "solstice-sunrise-sunset",
   "private": true,
-  "version": "0.1.1",
+  "version": "0.2.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
-    "build:app": "npm run build && cargo build --release --manifest-path src-tauri/Cargo.toml && mkdir -p dist-app && cp src-tauri/target/release/solstice dist-app/solstice && chmod +x dist-app/solstice",
+    "build:app": "npm run build && cargo build --release --features custom-protocol --manifest-path src-tauri/Cargo.toml && mkdir -p dist-app && cp \"$(node -e \"console.log(JSON.parse(require('child_process').execSync('cargo metadata --manifest-path src-tauri/Cargo.toml --no-deps --format-version=1')).target_directory)\")/release/solstice\" dist-app/solstice && chmod +x dist-app/solstice",
+    "desktop": "(test -x dist-app/solstice || npm run build:app) && ./dist-app/solstice",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"

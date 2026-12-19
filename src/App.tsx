@@ -24,6 +24,7 @@ import {
   THEME_STORAGE_KEY,
   ThemePreference,
 } from './lib/theme';
+import { getStoredLocation, saveStoredLocation } from './lib/location';
 import { CalendarDate, LocationInfo } from './types/solar';
 
 const FORECAST_DAYS_COUNT = 8; // Rolling 8-day strip (anchor + next 7 days)
@@ -41,11 +42,13 @@ function syncWindowStart(prevStart: number, targetOffset: number): number {
 
 export const App: React.FC = () => {
   const [now, setNow] = useState<Date>(() => new Date());
-  const [location, setLocation] = useState<LocationInfo>(() => getDefaultLocation());
+  const [location, setLocation] = useState<LocationInfo>(
+    () => getStoredLocation() ?? getDefaultLocation()
+  );
   const [selectedDayOffset, setSelectedDayOffset] = useState<number>(0);
   const [windowStartOffset, setWindowStartOffset] = useState<number>(0);
   const [minutesOfDay, setMinutesOfDay] = useState<number>(() =>
-    getFractionalMinutesFromMidnight(new Date(), getDefaultLocation())
+    getFractionalMinutesFromMidnight(new Date(), getStoredLocation() ?? getDefaultLocation())
   );
   const [isLive, setIsLive] = useState<boolean>(true);
   const [playMode, setPlayMode] = useState<PlayMode>('off');
@@ -82,6 +85,11 @@ export const App: React.FC = () => {
       // Ignore storage access restrictions
     }
   }, [resolvedTheme, themePreference]);
+
+  // Persist selected location across restarts
+  useEffect(() => {
+    saveStoredLocation(location);
+  }, [location]);
 
   // Track user interaction timestamps passively without triggering re-renders
   useEffect(() => {

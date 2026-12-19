@@ -11,6 +11,11 @@ import {
 } from '../astronomy';
 import {
   diffCalendarDays,
+  formatCalendarLabel,
+  formatClockTime,
+  formatDateRange,
+  formatHourTick,
+  formatMinutesAsClock,
   getCalendarDateInZone,
   getFractionalMinutesFromMidnight,
   isSameCalendarDate,
@@ -173,5 +178,35 @@ describe('astronomy engine', () => {
     expect(
       getFractionalMinutesFromMidnight(new Date('2026-12-01T18:30:15Z'), fixedPin)
     ).toBeCloseTo(1230.25, 4);
+  });
+
+  it('formats times, hour ticks, calendar labels, and date ranges according to locale', () => {
+    const chicago = presetToLocation(CITY_PRESETS[0], new Date('2026-12-01T12:00:00Z'));
+    // 2026-12-01T20:05:09Z -> 14:05:09 CST (2:05:09 PM)
+    const sample = new Date('2026-12-01T20:05:09Z');
+
+    expect(formatClockTime(sample, chicago, false, 'en-US')).toMatch(/2:05\s?PM/i);
+    expect(formatClockTime(sample, chicago, true, 'en-GB')).toBe('14:05:09');
+
+    // Fixed-offset map pin (UTC+2 -> 22:05)
+    const fixedPin = { name: 'Pin', lat: 0, lon: 30, utcOffsetMinutes: 120 };
+    expect(formatClockTime(sample, fixedPin, false, 'en-US')).toMatch(/10:05\s?PM/i);
+    expect(formatClockTime(sample, fixedPin, false, 'de-DE')).toBe('22:05');
+
+    // Minutes as clock & hour ticks
+    expect(formatMinutesAsClock(845, 'en-US')).toMatch(/2:05\s?PM/i);
+    expect(formatMinutesAsClock(845, 'en-GB')).toBe('14:05');
+    expect(formatHourTick(18, 'en-US')).toMatch(/6\s?PM/i);
+    expect(formatHourTick(18, 'en-GB')).toBe('18:00');
+
+    // Localized calendar labels & date range
+    const dec1 = { year: 2026, month: 12, day: 1 };
+    const dec8 = { year: 2026, month: 12, day: 8 };
+    const usLabel = formatCalendarLabel(dec1, 'en-US');
+    const deLabel = formatCalendarLabel(dec1, 'de-DE');
+    expect(usLabel.fullDate).toContain('December');
+    expect(deLabel.fullDate).toContain('Dezember');
+    expect(formatDateRange(dec1, dec8, 'en-US')).toContain('2026');
+    expect(formatDateRange(dec1, dec8, 'de-DE')).toContain('Dez');
   });
 });

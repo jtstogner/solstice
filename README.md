@@ -71,11 +71,11 @@ sudo apt-get update
 sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
 ```
 
-Then build the standalone release executable:
+Then build or launch the standalone release executable:
 
 ```bash
 npm run build:app
-./dist-app/solstice
+npm run desktop
 ```
 
 ## GitHub Actions CI & Releases

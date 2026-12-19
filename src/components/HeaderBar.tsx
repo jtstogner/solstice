@@ -12,6 +12,7 @@ import {
   Sun,
 } from 'lucide-react';
 import { CITY_PRESETS, getUtcOffsetMinutes, presetToLocation } from '../data/cities';
+import { detectCurrentLocation } from '../lib/location';
 import { ThemePreference } from '../lib/theme';
 import {
   formatCalendarLabel,
@@ -60,7 +61,17 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
   const [remoteResults, setRemoteResults] = useState<GeoResult[]>([]);
   const [isSearching, setIsSearching] = useState(false);
   const [geoStatus, setGeoStatus] = useState<string | null>(null);
+  const [isLocating, setIsLocating] = useState(false);
   const wrapperRef = useRef<HTMLDivElement>(null);
+  const geoTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (geoTimerRef.current !== null) {
+        window.clearTimeout(geoTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -114,34 +125,31 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
     return city.name.toLowerCase().includes(q) || city.region.toLowerCase().includes(q);
   });
 
-  const handleLocateMe = () => {
-    if (!navigator.geolocation) {
-      setGeoStatus('Geolocation unsupported');
-      return;
+  const handleLocateMe = async () => {
+    if (isLocating) return;
+    if (geoTimerRef.current !== null) {
+      window.clearTimeout(geoTimerRef.current);
+      geoTimerRef.current = null;
     }
+    setIsLocating(true);
     setGeoStatus('Locating...');
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        const localTz = Intl.DateTimeFormat().resolvedOptions().timeZone;
-        onSelectLocation({
-          name: 'Current Location',
-          region: localTz || undefined,
-          lat: pos.coords.latitude,
-          lon: pos.coords.longitude,
-          timeZone: localTz || undefined,
-          utcOffsetMinutes: localTz
-            ? getUtcOffsetMinutes(localTz)
-            : -new Date().getTimezoneOffset(),
-          isCustomPin: true,
-        });
+    try {
+      const result = await detectCurrentLocation();
+      onSelectLocation(result.location);
+      const label =
+        result.source === 'gps'
+          ? 'Located'
+          : result.source === 'ip'
+            ? 'Located (IP)'
+            : 'Using timezone';
+      setGeoStatus(label);
+      geoTimerRef.current = window.setTimeout(() => {
         setGeoStatus(null);
-      },
-      () => {
-        setGeoStatus('Location denied');
-        window.setTimeout(() => setGeoStatus(null), 2600);
-      },
-      { timeout: 8000 }
-    );
+        geoTimerRef.current = null;
+      }, 2400);
+    } finally {
+      setIsLocating(false);
+    }
   };
 
   const calLabel = formatCalendarLabel(selectedDate);
@@ -267,7 +275,8 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
           type="button"
           className="btn"
           onClick={handleLocateMe}
-          title="Use browser geolocation"
+          disabled={isLocating}
+          title="Detect location (uses browser geolocation with automatic IP fallback)"
         >
           <LocateFixed size={15} />
           <span>{geoStatus ?? 'My Location'}</span>
@@ -328,9 +337,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
 
           <div className="day-stepper-pill">
             <span className="day-stepper-tag">{dayTag}</span>
-            <span className="day-stepper-date tabular-nums">
-              {calLabel.weekdayShort}, {calLabel.monthDay}, {selectedDate.year}
-            </span>
+            <span className="day-stepper-date tabular-nums">{calLabel.stepperDate}</span>
           </div>
 
           <label className="date-picker-wrap" title="Jump to any calendar date">
